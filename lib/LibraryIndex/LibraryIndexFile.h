@@ -47,6 +47,9 @@ class LibraryIndexFile {
   // caused by a format bug is visible in the log rather than looking like a slow
   // first boot.
   bool open(const char* path);
+  // Open and validate straight from SD without consulting or populating the
+  // PSRAM cache (used by crash recovery before transactional install).
+  bool openUncached(const char* path);
   // Accept an otherwise valid stale fold so a rebuild can preserve arrival
   // history without exposing stale sort/search keys to the browser.
   bool openForReconciliation(const char* path);
@@ -92,13 +95,18 @@ class LibraryIndexFile {
   // Absolute path of the book, rebuilt from its folder record.
   bool readPath(const ClixRecord& record, std::string& out);
 
+  // Drop any cached PSRAM image of the index file.
+  static void invalidateCache();
+
  private:
-  bool openImpl(const char* path, bool acceptStaleFold);
+  bool openImpl(const char* path, bool acceptStaleFold, bool useCache);
   bool readAt(uint32_t offset, void* dst, size_t len);
   bool readBlobField(const ClixRecord& record, uint8_t field, std::string& out);
 
   HalFile file;
   ClixHeader head{};
+  const uint8_t* cachedBytes = nullptr;
+  uint32_t cachedSize = 0;
   bool opened = false;
   bool readFailed = false;
   ClixValidity lastValidity = ClixValidity::BadMagic;

@@ -19,6 +19,7 @@
 #include "../../activities/reader/EpubReaderUtils.h"
 #include "../../components/UITheme.h"
 #include "../../fontIds.h"
+#include "../../util/MenuFastCache.h"
 #include "../../util/QrUtils.h"
 #include "../Shelf.h"
 #include "../ui/ToyboxKeyboard.h"
@@ -824,6 +825,11 @@ void WikipediaActivity::startUsbDrive() {
   view_ = View::Install;
   interactionsReady_ = false;
   requestUpdateAndWait();
+  // Persist any deferred shelf/settings writes before USB takes raw card ownership.
+  shelf::flushIfDirty();
+  if (menu_cache::isSettingsDirty() && SETTINGS.saveToFile()) {
+    menu_cache::clearSettingsDirty();
+  }
   if (!Storage.beginUsbDrive()) {
     LOG_ERR(kTag, "USB drive did not start");
     stage_ = wikiui::InstallModel::Stage::Failed;

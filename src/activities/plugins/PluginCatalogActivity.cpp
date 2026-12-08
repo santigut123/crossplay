@@ -36,6 +36,7 @@
 #include "network/ProtectedPaths.h"
 #include "util/BookCacheUtils.h"
 #include "util/FirmwareIdentity.h"
+#include "util/MenuFastCache.h"
 #include "util/PluginEvents.h"
 #include "util/PluginHttp.h"
 #include "util/PluginLocations.h"
@@ -1433,6 +1434,7 @@ HttpDownloader::DownloadError PluginCatalogActivity::downloadBook(const Item& it
   }
   if (result != HttpDownloader::OK) return result;
   clearBookCache(dest);
+  menu_cache::bumpSdVersion();
   if (library::isLibraryBookFile(dest)) library::markLibraryIndexDirty();
 
   // Optional per-book sidecar (e.g. a service book id keyed by the file's

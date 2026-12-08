@@ -20,6 +20,7 @@ class RecentBooksStore : public PersistableStore<RecentBooksStore> {
 
  private:
   std::vector<RecentBook> recentBooks;
+  uint32_t mutationVersion = 1;
 
   RecentBooksStore() = default;
   ~RecentBooksStore() = default;
@@ -61,6 +62,9 @@ class RecentBooksStore : public PersistableStore<RecentBooksStore> {
 
   // Get the count of recent books
   int getCount() const { return static_cast<int>(recentBooks.size()); }
+
+  // Monotonic mutation counter for caching derived existence/size metadata.
+  uint32_t version() const { return mutationVersion; }
 };
 
 // Helper macro to access recent books store

@@ -32,6 +32,7 @@
 #include "network/HttpDownloader.h"
 #include "network/LcpDevice.h"
 #include "util/BookCacheUtils.h"
+#include "util/MenuFastCache.h"
 #include "util/OpdsFeedError.h"
 #include "util/OpdsFilename.h"
 #include "util/UrlUtils.h"
@@ -524,6 +525,7 @@ bool OpdsBookBrowserActivity::verifyAndRegisterEpub(const std::string& filename)
   }
   clearBookCache(filename);
   library::markLibraryIndexDirty();
+  menu_cache::bumpSdVersion();
   return true;
 }
 

@@ -95,6 +95,11 @@ HalGPIO::DeviceType detectDeviceTypeWithFingerprint() {
   return HalGPIO::DeviceType::X4;
 }
 
+static DRAM_ATTR volatile bool gTouchIrqLatched = false;
+static bool gTouchIrqEdgeAttached = false;
+
+static void IRAM_ATTR onTouchIrqEdge() { gTouchIrqLatched = true; }
+
 }  // namespace
 
 void HalGPIO::begin() {
@@ -134,6 +139,15 @@ void HalGPIO::begin() {
   // says whether it answered. Disagreement is hardware that did not come up.
   if (BoardConfig::hasTouch() && !inputMgr.hasTouch()) {
     LOG_ERR("GPIO", "touch controller did not answer; taps will do nothing on this boot");
+  } else if (BoardConfig::ACTIVE.touch.controller == BoardConfig::TouchController::Gt911 &&
+             BoardConfig::ACTIVE.touch.irq >= 0) {
+    // Sample the real idle line state rather than assuming irqActiveLow was
+    // populated on every board profile, then latch only departure edges in IRAM.
+    const int idleLevel = digitalRead(BoardConfig::ACTIVE.touch.irq);
+    const int mode = idleLevel == HIGH ? FALLING : RISING;
+    gTouchIrqLatched = false;
+    attachInterrupt(digitalPinToInterrupt(BoardConfig::ACTIVE.touch.irq), onTouchIrqEdge, mode);
+    gTouchIrqEdgeAttached = true;
   }
 #if FREEINK_DEVICE_LILYGO
   // T5S3 IO48 key sits behind the PCA9535 expander. Mirrors BoardT5S3::begin(), which also
@@ -147,6 +161,7 @@ void HalGPIO::begin() {
 }
 
 void HalGPIO::update() {
+  gTouchIrqLatched = false;
   inputMgr.update();
 #if CROSSPOINT_DEV_SERIAL_BRIDGE
   devinput::update();
@@ -191,7 +206,15 @@ bool HalGPIO::wasAnyReleased() const {
 }
 
 bool HalGPIO::rawInputActive() {
+#if CROSSPOINT_DEV_SERIAL_BRIDGE
+  if (devinput::busy()) return true;
+#endif
   if (inputMgr.isPowerButtonPhysicallyPressed()) return true;
+  if (gTouchIrqLatched) return true;
+  if (!gTouchIrqEdgeAttached && BoardConfig::ACTIVE.touch.irq >= 0 && BoardConfig::ACTIVE.touch.irqActiveLow &&
+      digitalRead(BoardConfig::ACTIVE.touch.irq) == LOW) {
+    return true;
+  }
 #if FREEINK_DEVICE_LILYGO
   if (BoardConfig::ACTIVE.board == BoardConfig::Board::LilyGoT5S3 && BoardT5S3::readButton()) return true;
 #endif

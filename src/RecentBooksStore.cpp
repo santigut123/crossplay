@@ -32,6 +32,7 @@ bool RecentBooksStore::fromJson(JsonVariantConst doc) {
     recentBooks.push_back(book);
   }
 
+  ++mutationVersion;
   LOG_DBG("RBS", "Recent books loaded from file (%d entries)", getCount());
   return true;
 }
@@ -59,6 +60,7 @@ void RecentBooksStore::addBook(const std::string& path, const std::string& title
     }
   }
 
+  ++mutationVersion;
   saveToFile();
 }
 
@@ -71,6 +73,7 @@ void RecentBooksStore::updateBook(const std::string& path, const std::string& ti
     book.title = title;
     book.author = author;
     book.coverBmpPath = coverBmpPath;
+    ++mutationVersion;
     saveToFile();
   }
 }
@@ -82,6 +85,7 @@ bool RecentBooksStore::removeByPath(const std::string& path) {
     return false;
   }
   recentBooks.erase(it);
+  ++mutationVersion;
   if (!saveToFile()) {
     LOG_ERR("RBS", "Failed to persist removal of recent book: %s", path.c_str());
   }
@@ -99,6 +103,7 @@ void RecentBooksStore::updatePath(const std::string& oldPath, const std::string&
   if (!oldCachePath.empty() && !it->coverBmpPath.empty() && it->coverBmpPath.rfind(oldCachePath, 0) == 0) {
     it->coverBmpPath = newCachePath + it->coverBmpPath.substr(oldCachePath.size());
   }
+  ++mutationVersion;
   saveToFile();
 }
 
@@ -107,5 +112,9 @@ bool RecentBooksStore::isMissing(const RecentBook& book) { return !Storage.exist
 bool RecentBooksStore::pruneMissing() {
   const size_t before = recentBooks.size();
   recentBooks.erase(std::remove_if(recentBooks.begin(), recentBooks.end(), &isMissing), recentBooks.end());
-  return recentBooks.size() != before;
+  if (recentBooks.size() != before) {
+    ++mutationVersion;
+    return true;
+  }
+  return false;
 }

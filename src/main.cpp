@@ -51,6 +51,7 @@
 #include "apps_local/Shelf.h"
 #include "apps_local/live/LiveEngine.h"
 #include "apps_local/powerprobe/PowerProbe.h"
+#include "util/MenuFastCache.h"
 
 // How long the device sleeps before waking itself, in microseconds. 0 means
 // only the power button ends a sleep, which is how every build has behaved
@@ -219,8 +220,23 @@ static unsigned long lastInputTime = 0;
 // The EEGO A4 does this on every screen, as its stock firmware does: its panel
 // fuzzes and shows earlier screens when left powered. Its driver times the
 // power-off itself, 500 ms after the last refresh, whatever the input does.
+static void flushDeferredPersistence() {
+  shelf::flushIfDirty();
+  if (menu_cache::isSettingsDirty() && SETTINGS.saveToFile()) {
+    menu_cache::clearSettingsDirty();
+  }
+}
+
 static void idleDisplayWhileAwake() {
-  if (!BoardConfig::isEegoA4() && (!activityManager.preventAutoSleep() || millis() - lastInputTime < 30000)) return;
+  if (display.hasPendingMaintenance() && !gpio.rawInputActive()) {
+    RenderLock lock(RenderLock::Mode::Try);
+    if (lock.ownsLock()) display.runMaintenance();
+  }
+  const bool stickyIdle = BoardConfig::ACTIVE.board == BoardConfig::Board::Sticky && millis() - lastInputTime >= 8000;
+  if (!BoardConfig::isEegoA4() && !stickyIdle &&
+      (!activityManager.preventAutoSleep() || millis() - lastInputTime < 30000)) {
+    return;
+  }
   RenderLock lock(RenderLock::Mode::Try);
   if (lock.ownsLock()) display.controllerIdle();
 }
@@ -258,6 +274,7 @@ static void armSilentReboot(const uint32_t target) {
 // running in that case.
 static void silentRestartTo(const uint32_t target, const char* targetName) {
   if (deepSleepInProgress) return;  // sleeping supersedes the heap-defrag reboot
+  flushDeferredPersistence();
 #if FREEINK_CAP_TOUCH
   // FORK: a touch device tears WiFi down in place rather than rebooting, so the
   // externally powered touch and frontlight rails keep their state. Upstream
@@ -630,6 +647,7 @@ void enterDeepSleep(bool fromTimeout = false, bool unattended = false) {
     // Before goToSleep() replaces the activity: after it, the thing on screen is
     // the sleep screen and the shelf can no longer tell what the user was doing.
     shelf::rememberForWake(activityManager.currentActivityName());
+    flushDeferredPersistence();
   }
 
   activityManager.goToSleep(fromTimeout);
@@ -1579,6 +1597,7 @@ void loop() {
     yield();                             // Give FreeRTOS a chance to run tasks, but return immediately
   } else {
     if (millis() - lastActivityTime >= HalPowerManager::IDLE_POWER_SAVING_MS && !pageturner::holdsCpu.load()) {
+      flushDeferredPersistence();
       // If we've been inactive for a while, increase the delay to save power
       powerManager.setPowerSaving(true);  // Lower CPU frequency after extended inactivity
       // Sleep in short slices and wake the poll as soon as a button contact closes.
@@ -1590,8 +1609,16 @@ void loop() {
         if (gpio.rawInputActive()) break;
       }
     } else {
-      // Short delay to prevent tight loop while still being responsive
-      delay(10);
+      // Short delay to prevent tight loop while waking promptly on touch IRQ edges.
+      if (BoardConfig::ACTIVE.touch.irq >= 0) {
+        const unsigned long activeStart = millis();
+        while (millis() - activeStart < 10) {
+          delay(2);
+          if (gpio.rawInputActive()) break;
+        }
+      } else {
+        delay(10);
+      }
     }
   }
 }

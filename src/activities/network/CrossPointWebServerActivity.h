@@ -50,6 +50,7 @@ class CrossPointWebServerActivity final : public Activity {
 
   // Set when Back or Home is seen while an upload holds handleClient().
   bool leaveRequested = false;
+  bool webServerStarted = false;
 
   // Sustained WiFi-loss tracking; abandon only after WIFI_ABANDON_MS.
   int consecutiveDisconnects = 0;

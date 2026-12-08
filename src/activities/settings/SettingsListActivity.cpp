@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "SettingsActivity.h"
 #include "components/UITheme.h"
@@ -27,6 +28,7 @@ SettingsListActivity::SettingsListActivity(GfxRenderer& renderer, MappedInputMan
 
 void SettingsListActivity::onEnter() {
   UiListActivity::onEnter();
+  initialTheme = SETTINGS.uiTheme;
   // EEGO A4: a fast refresh leaves the previous screen ghosting in the
   // dithered areas.
   cleanNextRefresh = BoardConfig::isEegoA4();
@@ -35,7 +37,9 @@ void SettingsListActivity::onEnter() {
 
 void SettingsListActivity::onExit() {
   UiListActivity::onExit();
-  UITheme::getInstance().reload();  // Re-apply theme in case it was changed
+  if (SETTINGS.uiTheme != initialTheme) {
+    UITheme::getInstance().reload();
+  }
 }
 
 void SettingsListActivity::loop() {

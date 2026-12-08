@@ -7,6 +7,8 @@
 #include "activities/UiListActivity.h"
 #include "components/OptionPopup.h"
 
+class HalFile;
+
 class FileBrowserActivity final : public UiListActivity {
  public:
   // Books = standard reader browser; PickFirmware = filter to .bin only and return path via ActivityResult.
@@ -69,6 +71,7 @@ class FileBrowserActivity final : public UiListActivity {
 
   // Data loading
   void loadFiles();
+  void loadFilesFromOpenDir(HalFile& root);
   size_t findEntry(const std::string& name) const;
 
  public:

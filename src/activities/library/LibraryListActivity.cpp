@@ -26,6 +26,7 @@
 #include "components/icons/search32.h"
 #include "fontIds.h"
 #include "util/BookCacheUtils.h"
+#include "util/MenuFastCache.h"
 
 namespace fui = freeink::ui;
 
@@ -108,9 +109,11 @@ void LibraryListActivity::onEnter() {
   app.on(ACTION_REBUILD, &LibraryListActivity::rebuildActionTrampoline, this);
   app.on(ACTION_BACK, &LibraryListActivity::backActionTrampoline, this);
 
-  // Recent is backed by the resident store. Prune before opening the index so
-  // its persistence write never overlaps the long-lived index reader.
-  if (RECENT_BOOKS.pruneMissing()) RECENT_BOOKS.saveToFile();
+  // Recent is backed by the resident store. Skip SD existence checks when
+  // already verified for the current recent list and SD version.
+  if (!menu_cache::isRecentVerified(RECENT_BOOKS.version())) {
+    if (RECENT_BOOKS.pruneMissing()) RECENT_BOOKS.saveToFile();
+  }
 
   // Rebuild when the index is missing, invalid, or was built with the other
   // metadata mode. Otherwise entering the screen stays instant.
@@ -195,23 +198,35 @@ void LibraryListActivity::resolvePinned() {
   pinnedTotal = static_cast<uint8_t>(std::min<size_t>(books.size(), RecentBooksStore::MAX_RECENT_BOOKS));
   for (int i = 0; i < pinnedTotal; i++) pinnedAscRows[i] = 0xFFFF;
   if (pinnedTotal > 0 && index.isOpen()) {
-    library::BookIdentity identities[RecentBooksStore::MAX_RECENT_BOOKS];
-    for (int i = 0; i < pinnedTotal; i++) {
-      const std::string& path = books[static_cast<size_t>(i)].path;
-      identities[i].pathHash = library::clixPathHash(path.data(), path.size());
-      // Size is only a lookup prefilter; 0 (stat failed, e.g. the index handle
-      // is the card's one open reader) falls back to hash-only matching.
-      identities[i].fileSize = 0;
-      HalFile file;
-      if (Storage.openFileForRead("LIB", path.c_str(), file)) {
-        identities[i].fileSize = static_cast<uint32_t>(file.fileSize());
+    const uint32_t recentVer = RECENT_BOOKS.version();
+    if (!menu_cache::lookupLibraryPins(recentVer, index.bookCount(), pinnedTotal, pinnedAscRows)) {
+      library::BookIdentity identities[RecentBooksStore::MAX_RECENT_BOOKS];
+      const bool alreadyVerified = menu_cache::isRecentVerified(recentVer);
+      std::vector<menu_cache::VerifiedRecent> verified;
+      if (!alreadyVerified) verified.reserve(pinnedTotal);
+      for (int i = 0; i < pinnedTotal; i++) {
+        const std::string& path = books[static_cast<size_t>(i)].path;
+        identities[i].pathHash = library::clixPathHash(path.data(), path.size());
+        identities[i].fileSize = 0;
+        if (!menu_cache::lookupRecentFileSize(path, recentVer, identities[i].fileSize)) {
+          HalFile file;
+          if (Storage.openFileForRead("LIB", path.c_str(), file)) {
+            identities[i].fileSize = static_cast<uint32_t>(file.fileSize());
+          }
+        }
+        if (!alreadyVerified) {
+          verified.push_back(menu_cache::VerifiedRecent{path, identities[i].fileSize, true});
+        }
       }
-    }
-    if (!index.recentRowsFor(identities, pinnedTotal, pinnedAscRows)) {
-      // Without the match the overlay would duplicate every pinned book that is
-      // also in the index; better to drop the pins than to show doubles.
-      LOG_ERR("LIB", "recent-book lookup failed; overlay disabled");
-      pinnedTotal = 0;
+      if (!alreadyVerified) menu_cache::markRecentVerified(recentVer, verified);
+      if (!index.recentRowsFor(identities, pinnedTotal, pinnedAscRows)) {
+        // Without the match the overlay would duplicate every pinned book that is
+        // also in the index; better to drop the pins than to show doubles.
+        LOG_ERR("LIB", "recent-book lookup failed; overlay disabled");
+        pinnedTotal = 0;
+      } else {
+        menu_cache::storeLibraryPins(recentVer, index.bookCount(), pinnedTotal, pinnedAscRows);
+      }
     }
   }
   refreshOverlap();
@@ -450,6 +465,7 @@ void LibraryListActivity::promptDeleteBookByPath(const std::string& path, const 
       if (!result.isCancelled) {
         LOG_DBG("LIB", "deleting %s", path.c_str());
         if (!removeBookFile(path)) LOG_ERR("LIB", "cannot delete %s", path.c_str());
+        menu_cache::bumpSdVersion();
         RECENT_BOOKS.removeByPath(path);  // saves on removal
         GUI.drawPopup(renderer, tr(STR_LIBRARY_REBUILDING));
         rebuildIndex();

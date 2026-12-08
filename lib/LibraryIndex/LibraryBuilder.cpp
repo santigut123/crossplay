@@ -107,7 +107,7 @@ bool recoverInterruptedInstall() {
   // before backup cleanup. Validate them one at a time (SdFat has one reader)
   // before deciding which copy is stale.
   LibraryIndexFile candidate;
-  if (candidate.open(INDEX_PATH)) {
+  if (candidate.openUncached(INDEX_PATH)) {
     candidate.close();
     if (Storage.remove(BACKUP_PATH)) return true;
     LOG_ERR("LIBIDX", "cannot remove stale backup; rebuild deferred");
@@ -119,12 +119,13 @@ bool recoverInterruptedInstall() {
   }
   candidate.close();
 
-  if (candidate.open(BACKUP_PATH)) {
+  if (candidate.openUncached(BACKUP_PATH)) {
     candidate.close();
     if (!Storage.remove(INDEX_PATH) || !Storage.rename(BACKUP_PATH, INDEX_PATH)) {
       LOG_ERR("LIBIDX", "validated backup could not replace an invalid live index");
       return false;
     }
+    LibraryIndexFile::invalidateCache();
     LOG_INF("LIBIDX", "restored previous index after interrupted install");
     return true;
   }
@@ -171,6 +172,7 @@ bool installNewIndex() {
     Storage.remove(NEW_PATH);
     return false;
   }
+  LibraryIndexFile::invalidateCache();
 
   if (hadPrevious && !Storage.remove(BACKUP_PATH)) {
     // The new live index is already complete. A stale backup is harmless and is
@@ -1111,6 +1113,7 @@ bool isLibraryBookFile(const std::string_view path) {
 }
 
 bool markLibraryIndexDirty() {
+  LibraryIndexFile::invalidateCache();
   if (Storage.exists(DIRTY_PATH)) return true;
   if (!Storage.exists(CACHE_DIR) && !Storage.mkdir(CACHE_DIR)) {
     LOG_ERR("LIBIDX", "cannot create cache directory for dirty marker");
@@ -1129,6 +1132,7 @@ bool markLibraryIndexDirty() {
 bool isLibraryIndexDirty() { return dirtyInMemory || Storage.exists(DIRTY_PATH); }
 
 bool buildLibraryIndex(const char* rootPath, BuildStats& stats, const bool readMetadata) {
+  LibraryIndexFile::invalidateCache();
   const uint32_t startMs = millis();
   uint32_t serviceUnits = 0;
   stats = BuildStats{};

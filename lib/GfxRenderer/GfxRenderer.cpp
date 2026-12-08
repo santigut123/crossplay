@@ -619,6 +619,43 @@ void GfxRenderer::drawGlyphBitmap(const uint8_t* bitmap, const int width, const 
   glyphBitmap::draw(bitmap, width, height, twoBit, plane, state, target, clip);
 }
 
+void GfxRenderer::drawMonoBitmap(const uint8_t* bitmap, const int width, const int height, const int x, const int y,
+                                 const bool invertBits, const bool state, const int rotation) const {
+  if (!bitmap || width <= 0 || height <= 0) return;
+
+  glyphBitmap::Frame frame;
+  switch (rotation) {
+    case 1:  // CW90: dst(dx, dy) samples src(dy, height-1-dx) -> src(sx, sy) lands at (x + height-1-sy, y + sx)
+      frame = {x + height - 1, y, 0, 1, -1, 0};
+      break;
+    case 2:  // R180: src(sx, sy) lands at (x + width-1-sx, y + height-1-sy)
+      frame = {x + width - 1, y + height - 1, -1, 0, 0, -1};
+      break;
+    case 3:  // CCW90: src(sx, sy) lands at (x + sy, y + width-1-sx)
+      frame = {x, y + width - 1, 0, -1, 1, 0};
+      break;
+    default:  // None
+      frame = {x, y, 1, 0, 0, 1};
+      break;
+  }
+
+  glyphBitmap::Clip clip{0, 0, width, height};
+  glyphBitmap::clipToRect(frame, clipLeft_, clipTop_, clipRight_, clipBottom_, clip);
+
+  glyphBitmap::Target target{getWriteTarget(), panelWidth, panelWidthBytes, getWriteOriginY(), getWriteRows(), {}};
+  glyphBitmap::Frame& physical = target.frame;
+  rotateCoordinates(orientation, frame.x, frame.y, &physical.x, &physical.y, panelWidth, panelHeight);
+  int nextX, nextY;
+  rotateCoordinates(orientation, frame.x + frame.dxX, frame.y + frame.dxY, &nextX, &nextY, panelWidth, panelHeight);
+  physical.dxX = nextX - physical.x;
+  physical.dxY = nextY - physical.y;
+  rotateCoordinates(orientation, frame.x + frame.dyX, frame.y + frame.dyY, &nextX, &nextY, panelWidth, panelHeight);
+  physical.dyX = nextX - physical.x;
+  physical.dyY = nextY - physical.y;
+
+  glyphBitmap::drawRowPaddedMono(bitmap, width, height, invertBits, state, target, clip);
+}
+
 // IMPORTANT: This function is in critical rendering path and is called for every pixel. Please keep it as simple and
 // efficient as possible.
 void GfxRenderer::drawPixel(const int x, const int y, const bool state) const {

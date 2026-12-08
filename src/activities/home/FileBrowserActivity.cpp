@@ -22,6 +22,7 @@
 #include "fontIds.h"
 #include "util/BookCacheUtils.h"
 #include "util/BookmarkUtil.h"
+#include "util/MenuFastCache.h"
 
 namespace fui = freeink::ui;
 
@@ -92,27 +93,33 @@ void FileBrowserActivity::loadFiles() {
   files.clear();
   prewarmedStart = -1;  // new folder contents: re-prewarm the visible window
 
+  const uint8_t cacheMode = static_cast<uint8_t>(mode);
+  const bool showHidden = SETTINGS.showHiddenFiles != 0;
+  if (menu_cache::lookupDir(basepath, cacheMode, showHidden, files)) {
+    return;
+  }
+
   auto root = Storage.open(basepath.c_str());
   if (!root || !root.isDirectory()) {
     return;
   }
+  loadFilesFromOpenDir(root);
+  root.close();
+}
 
+void FileBrowserActivity::loadFilesFromOpenDir(HalFile& root) {
+  files.clear();
+  prewarmedStart = -1;
   root.rewindDirectory();
 
   if (!fileNameBuffer) {
     LOG_ERR("FileBrowser", "fileNameBuffer not allocated");
-    root.close();
     return;
   }
 
-  // Size `files` once before the fill loop: doubling growth on a large folder
-  // holds the old and new string blocks live across the final realloc. The
-  // count-only pass reads no names, so filtered-out entries just over-reserve
-  // by a few slots.
-  size_t entryCount = 0;
-  for (auto file = root.openNextFile(); file; file = root.openNextFile()) ++entryCount;
-  root.rewindDirectory();
-  files.reserve(entryCount);
+  // Single-pass scan: pre-reserve for typical folders instead of walking the
+  // SD directory twice.
+  files.reserve(64);
 
   for (auto file = root.openNextFile(); file; file = root.openNextFile()) {
     file.getName(fileNameBuffer.get(), NAME_BUFFER_SIZE);
@@ -137,8 +144,8 @@ void FileBrowserActivity::loadFiles() {
       }
     }
   }
-  root.close();
   FsHelpers::sortFileList(files);
+  menu_cache::storeDir(basepath, static_cast<uint8_t>(mode), SETTINGS.showHiddenFiles != 0, files);
 }
 
 // fui::ListProps::rowProvider — formats row `index` from files[index] into the
@@ -212,11 +219,19 @@ void FileBrowserActivity::onEnter() {
     return;
   }
 
+  const uint8_t cacheMode = static_cast<uint8_t>(mode);
+  const bool showHidden = SETTINGS.showHiddenFiles != 0;
+  if (menu_cache::lookupDir(basepath, cacheMode, showHidden, files)) {
+    prewarmedStart = -1;
+    return;
+  }
+
   auto root = Storage.open(basepath.c_str());
   if (!root) {
     basepath = "/";
     loadFiles();
   } else if (!root.isDirectory()) {
+    root.close();
     const std::string oldPath = basepath;
     basepath = FsHelpers::extractFolderPath(basepath);
     loadFiles();
@@ -226,7 +241,8 @@ void FileBrowserActivity::onEnter() {
     // The first screen build pulls the viewport to it (ListNav follow-on-build).
     nav.selected = static_cast<int>(findEntry(fileName));
   } else {
-    loadFiles();
+    loadFilesFromOpenDir(root);
+    root.close();
   }
 }
 
@@ -424,6 +440,7 @@ void FileBrowserActivity::deleteSelected() {
     }
 
     LOG_DBG("FileBrowser", "Deleted successfully");
+    menu_cache::bumpSdVersion();
     {
       RenderLock lock(*this);
       loadFiles();
@@ -506,6 +523,7 @@ void FileBrowserActivity::renameSelectedFile(const std::string& oldPath, const s
   }
 
   RECENT_BOOKS.updatePath(oldPath, newPath, oldCachePath, newCachePath);
+  menu_cache::bumpSdVersion();
   if (APP_STATE.openEpubPath == oldPath) {
     APP_STATE.openEpubPath = newPath;
     if (!APP_STATE.saveToFile()) LOG_ERR("FileBrowser", "Failed to save renamed open-book path");

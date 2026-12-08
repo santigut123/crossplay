@@ -5,6 +5,7 @@
 #include <FontCacheManager.h>
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
+#include <HalMemory.h>
 #include <I18n.h>
 #include <WiFi.h>
 
@@ -19,6 +20,7 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "util/DeviceHostname.h"
+#include "util/MenuFastCache.h"
 #include "util/PluginEvents.h"
 #include "util/QrUtils.h"
 #include "util/TaskWatchdog.h"
@@ -83,21 +85,24 @@ void CrossPointWebServerActivity::onEnter() {
   // fallback (mini glyph/kern arenas, ligature tables) are rebuildable on
   // demand — release them up front instead of aborting in startWebServer()
   // when the heap comes up short (observed on X3 with a Korean SD font).
-  if (auto* fcm = renderer.getFontCacheManager()) {
-    fcm->releaseSdFontCaches();
-    LOG_DBG("WEBACT", "Free heap after SD font cache release: %d bytes", ESP.getFreeHeap());
+  if (HalMemory::getPsramHeap().totalBytes == 0) {
+    if (auto* fcm = renderer.getFontCacheManager()) {
+      fcm->releaseSdFontCaches();
+      LOG_DBG("WEBACT", "Free heap after SD font cache release: %d bytes", ESP.getFreeHeap());
+    }
   }
 
   // Reset state
   state = WebServerActivityState::MODE_SELECTION;
   networkMode = NetworkMode::JOIN_NETWORK;
   isApMode = false;
+  webServerStarted = false;
   connectedIP.clear();
   connectedSSID.clear();
   lastHandleClientTime = 0;
-  requestUpdate();
 
   if (startInJoinNetwork) {
+    requestUpdate();
     // Came back from the heap-defrag reboot on a pristine heap: skip the mode
     // picker and go straight into Join Network (onNetworkModeSelected won't
     // reboot again while this flag is set).
@@ -129,10 +134,10 @@ void CrossPointWebServerActivity::onExit() {
   stopDnsServer();
   MDNS.end();
 
-  // Web uploads may have installed or removed plugins. Non-touch devices
-  // reboot below (setup() re-reads everything), but touch devices end the
-  // session in place, so re-read event subscriptions here.
-  pluginevents::refreshSubscriptions();
+  if (webServerStarted) {
+    menu_cache::bumpSdVersion();
+    pluginevents::refreshSubscriptions();
+  }
 
   // Skip reboot if WiFi was never activated (e.g. user backed out of mode selection).
   //
@@ -335,10 +340,12 @@ void CrossPointWebServerActivity::startWebServer() {
 
   // Repeat the release right before the allocation: the WiFi selection screen
   // rendered since onEnter(), and a CJK SSID repopulates the SD-font caches.
-  if (auto* fcm = renderer.getFontCacheManager()) {
-    LOG_DBG("WEBACT", "Free heap before SD font cache release: %d bytes", ESP.getFreeHeap());
-    fcm->releaseSdFontCaches();
-    LOG_DBG("WEBACT", "Free heap before server alloc: %d bytes", ESP.getFreeHeap());
+  if (HalMemory::getPsramHeap().totalBytes == 0) {
+    if (auto* fcm = renderer.getFontCacheManager()) {
+      LOG_DBG("WEBACT", "Free heap before SD font cache release: %d bytes", ESP.getFreeHeap());
+      fcm->releaseSdFontCaches();
+      LOG_DBG("WEBACT", "Free heap before server alloc: %d bytes", ESP.getFreeHeap());
+    }
   }
 
   // Create the web server instance
@@ -358,6 +365,7 @@ void CrossPointWebServerActivity::startWebServer() {
   webServer->begin();
 
   if (webServer->isRunning()) {
+    webServerStarted = true;
     state = WebServerActivityState::SERVER_RUNNING;
     LOG_DBG("WEBACT", "Web server started successfully");
     lastWifiBars = isApMode ? 0 : barsForRssi(WiFi.RSSI(), 0);

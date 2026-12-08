@@ -83,6 +83,11 @@ class HalDisplay {
   void deepSleep();
   // Power the panel down between frames, keeping its image; the next paint wakes it.
   void controllerIdle();
+  // Reversible rail pre-warm when input starts after idle shutdown.
+  void prepareFastRefresh();
+  // Flush deferred post-refresh baseline sync when the display is idle.
+  bool hasPendingMaintenance() const;
+  void runMaintenance();
 
   // Access to frame buffer
   uint8_t* getFrameBuffer() const;

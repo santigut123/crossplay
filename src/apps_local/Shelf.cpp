@@ -181,6 +181,7 @@ bool homeReturn = false;
 // player.cfg already established the pattern.
 shelf::State state;
 bool stateLoaded = false;
+bool stateDirty = false;
 
 // The items no folder shows, by title, mirroring shelf-hidden.cfg. Loaded on
 // the first question anyone asks of it and not at boot, because the shelf has
@@ -256,8 +257,12 @@ void saveState() {
     LOG_ERR("SHELF", "State line did not fit %d bytes", static_cast<int>(sizeof(line)));
     return;
   }
-  Storage.writeFile(kStatePath, String(line));
+  if (!Storage.writeFile(kStatePath, String(line))) {
+    LOG_ERR("SHELF", "Failed to save shelf state");
+    return;
+  }
 #endif
+  stateDirty = false;
 }
 
 // Every path that reads or writes the remembered position goes through this
@@ -303,7 +308,7 @@ void saveIfChanged(const int folder, const int row) {
   if (state.lastFolder == folder && (folder < 0 || state.resumeRow[folder] == row)) return;
   state.lastFolder = folder;
   if (folder >= 0) state.resumeRow[folder] = row;
-  saveState();
+  stateDirty = true;
 }
 
 // The item wake should reopen, or none. Kept separate from saveIfChanged
@@ -314,7 +319,7 @@ void setOpenTitle(const char* title) {
   const char* wanted = title == nullptr ? "" : title;
   if (strcmp(state.openTitle, wanted) == 0) return;
   snprintf(state.openTitle, sizeof(state.openTitle), "%s", wanted);
-  saveState();
+  stateDirty = true;
 }
 
 // Replaces the running activity, or logs and stays put. Every launch in this
@@ -545,6 +550,10 @@ void rememberRowIn(const int index, const int row) {
     return;
   }
   saveIfChanged(index, item);
+}
+
+void flushIfDirty() {
+  if (stateDirty) saveState();
 }
 
 }  // namespace shelf

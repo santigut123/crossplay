@@ -41,6 +41,7 @@
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
+#include "util/MenuFastCache.h"
 #include "util/PluginEvents.h"
 
 namespace fui = freeink::ui;
@@ -302,6 +303,21 @@ void SettingsActivity::applyUiSettingChange(uint8_t CrossPointSettings::* valueP
 }
 
 bool SettingsActivity::handleCustomInput() {
+  if (statusPopupVisible) {
+    const bool dismissed = mappedInput.wasReleased(MappedInputManager::Button::Confirm) ||
+                           mappedInput.wasReleased(MappedInputManager::Button::Back) ||
+                           mappedInput.wasPressed(MappedInputManager::Button::Up) ||
+                           mappedInput.wasPressed(MappedInputManager::Button::Down) ||
+                           mappedInput.wasPressed(MappedInputManager::Button::Left) ||
+                           mappedInput.wasPressed(MappedInputManager::Button::Right) ||
+                           mappedInput.wasScreenTouchReleased() ||
+                           static_cast<long>(millis() - statusPopupDismissAt) >= 0;
+    if (dismissed) {
+      statusPopupVisible = false;
+      requestUpdate();
+    }
+    return true;
+  }
   return optionPopup.handleInput(mappedInput, [this] { requestUpdate(); });
 }
 
@@ -477,19 +493,26 @@ void SettingsActivity::toggleSelectedSetting() {
         break;
       }
       case SettingAction::ClearCache:
-        startActivityForResult(std::make_unique<ClearCacheActivity>(renderer, mappedInput), resultHandler);
+        startActivityForResult(std::make_unique<ClearCacheActivity>(renderer, mappedInput),
+                               [this, resultHandler](const ActivityResult& r) {
+                                 menu_cache::bumpSdVersion();
+                                 resultHandler(r);
+                               });
         break;
       case SettingAction::RefreshLibrary: {
         // Blocking, like the Library screen's own rebuild: the walk needs the
         // card to itself, so the render task stays locked out.
-        RenderLock lock;
-        GUI.drawPopup(renderer, tr(STR_LIBRARY_REBUILDING));
-        library::BuildStats stats;
-        const bool ok = library::buildLibraryIndex("/", stats, SETTINGS.libraryUseMetadata != 0);
-        if (!ok) LOG_ERR("SET", "library index build failed");
-        GUI.drawPopup(renderer, ok ? tr(STR_LIBRARY_REBUILD_DONE) : tr(STR_LIBRARY_REBUILD_FAILED));
-        delay(1000);
-        requestUpdate();
+        {
+          RenderLock lock;
+          GUI.drawPopup(renderer, tr(STR_LIBRARY_REBUILDING));
+          library::BuildStats stats;
+          const bool ok = library::buildLibraryIndex("/", stats, SETTINGS.libraryUseMetadata != 0);
+          menu_cache::bumpSdVersion();
+          if (!ok) LOG_ERR("SET", "library index build failed");
+          GUI.drawPopup(renderer, ok ? tr(STR_LIBRARY_REBUILD_DONE) : tr(STR_LIBRARY_REBUILD_FAILED));
+        }
+        statusPopupVisible = true;
+        statusPopupDismissAt = millis() + 1000;
         break;
       }
       case SettingAction::CheckForUpdates:
@@ -562,12 +585,19 @@ void SettingsActivity::toggleSelectedSetting() {
   }
 
   syncQuickResumeTimeoutForSleepScreen(sleepScreenChanged, quickResumeTimeoutChanged);
-  SETTINGS.saveToFile();
+  menu_cache::markSettingsDirty();
   const auto valuePtr = setting.valuePtr;  // rebuildSettings() replaces `setting`
   rebuildSettings();
   applyUiSettingChange(valuePtr);
   // Rows can appear/disappear with a change (e.g. the footnote-back toggle).
   nav.selected = std::min(selectedSetting, static_cast<int>(settings.size()) - 1);
+}
+
+void SettingsActivity::onExit() {
+  if (menu_cache::isSettingsDirty() && SETTINGS.saveToFile()) {
+    menu_cache::clearSettingsDirty();
+  }
+  UiListActivity::onExit();
 }
 
 void SettingsActivity::syncQuickResumeTimeoutForSleepScreen(bool sleepScreenChanged, bool quickResumeTimeoutChanged) {

@@ -228,4 +228,7 @@ int resumeRowIn(int index);
 // wake is a chip reset. The write is ~20 bytes beside a full e-ink repaint.
 void rememberRowIn(int index, int row);
 
+// Persist pending shelf state changes when idle or before sleep/reboot.
+void flushIfDirty();
+
 }  // namespace shelf

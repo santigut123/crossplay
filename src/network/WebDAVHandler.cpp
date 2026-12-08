@@ -9,6 +9,7 @@
 #include "ClippingStore.h"
 #include "ProtectedPaths.h"
 #include "util/BookCacheUtils.h"
+#include "util/MenuFastCache.h"
 #include "util/TaskWatchdog.h"
 
 namespace {
@@ -404,6 +405,7 @@ void WebDAVHandler::handlePut(WebServer& s) {
   }
 
   clearBookCache(path.c_str());
+  menu_cache::bumpSdVersion();
   if (library::isLibraryBookFile(path.c_str())) library::markLibraryIndexDirty();
   s.send(_putExisted ? 204 : 201);
   LOG_DBG("DAV", "PUT complete: %s", path.c_str());
@@ -447,6 +449,7 @@ void WebDAVHandler::handleDelete(WebServer& s) {
     }
     file.close();
     if (Storage.rmdir(path.c_str())) {
+      menu_cache::bumpSdVersion();
       s.send(204);
     } else {
       s.send(500, "text/plain", "Failed to remove directory");
@@ -454,6 +457,7 @@ void WebDAVHandler::handleDelete(WebServer& s) {
   } else {
     file.close();
     if (removeBookFile(path.c_str())) {
+      menu_cache::bumpSdVersion();
       s.send(204);
     } else {
       s.send(500, "text/plain", "Failed to delete file");
@@ -494,6 +498,7 @@ void WebDAVHandler::handleMkcol(WebServer& s) {
   }
 
   if (Storage.mkdir(path.c_str())) {
+    menu_cache::bumpSdVersion();
     s.send(201);
     LOG_DBG("DAV", "Created directory: %s", path.c_str());
   } else {
@@ -567,6 +572,7 @@ void WebDAVHandler::handleMove(WebServer& s) {
   const bool success = ClippingStore::moveBook(srcPath.c_str(), dstPath.c_str());
 
   if (success) {
+    menu_cache::bumpSdVersion();
     s.send(dstExists ? 204 : 201);
   } else {
     s.send(500, "text/plain", "Move failed");
@@ -665,6 +671,7 @@ void WebDAVHandler::handleCopy(WebServer& s) {
 
   if (copyOk) {
     if (dstExists) clearBookCache(dstPath.c_str());  // the old book's cache does not match the new content
+    menu_cache::bumpSdVersion();
     if (library::isLibraryBookFile(dstPath.c_str())) library::markLibraryIndexDirty();
     s.send(dstExists ? 204 : 201);
   } else {

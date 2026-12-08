@@ -13,6 +13,9 @@
 #include "util/ButtonNavigator.h"
 
 struct Rect;
+namespace menu_cache {
+struct HomeCoverKey;
+}
 
 class HomeActivity final : public Activity {
   std::unique_ptr<CoverGridHomeUi> coverGridUi;
@@ -103,6 +106,7 @@ class HomeActivity final : public Activity {
   bool storeCoverBuffer();       // Store frame buffer for cover image
   bool restoreCoverBuffer();     // Restore frame buffer from stored cover
   void freeCoverBuffer();        // Free the stored cover buffer
+  void fillHomeCoverKey(menu_cache::HomeCoverKey& key, bool inverted) const;
   void loadRecentBooks(int maxBooks);
   void loadRecentCovers(int coverHeight);
   void fillCoverGridFromLibrary();

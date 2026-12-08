@@ -4,9 +4,12 @@
 #include <HalStorage.h>
 #include <I18n.h>
 
+#include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "SilentRestart.h"
+#include "apps_local/Shelf.h"
 #include "components/UITheme.h"
+#include "util/MenuFastCache.h"
 
 namespace fui = freeink::ui;
 
@@ -17,6 +20,11 @@ void UsbDriveActivity::onEnter() {
 
   // Show the safety instructions before giving the raw SD card to the USB host.
   requestUpdateAndWait();
+  // Persist deferred shelf/settings writes before handing raw SD ownership to USB.
+  shelf::flushIfDirty();
+  if (menu_cache::isSettingsDirty() && SETTINGS.saveToFile()) {
+    menu_cache::clearSettingsDirty();
+  }
   if (!Storage.beginUsbDrive()) {
     LOG_ERR("USB", "Unable to start USB Drive");
     preparing = false;

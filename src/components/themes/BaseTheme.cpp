@@ -538,17 +538,23 @@ void BaseTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std:
 
   int bookWidth, bookX;
   bool hasCoverImage = false;
+  HalFile coverFile;
+  bool coverFileOpened = false;
+  static std::string cachedCoverPath;
+  static int cachedBaseHeight = 0;
+  static int cachedBookWidth = 0;
 
   if (hasContinueReading && !recentBooks[0].coverBmpPath.empty()) {
-    // Try to get actual image dimensions from BMP header
     const std::string coverBmpPath =
         UITheme::getCoverThumbPath(recentBooks[0].coverBmpPath, BaseMetrics::values.homeCoverHeight);
-
-    HalFile file;
-    if (Storage.openFileForRead("HOME", coverBmpPath, file)) {
-      Bitmap bitmap(file);
+    if (bufferRestored && cachedBookWidth > 0 && cachedBaseHeight == baseHeight && cachedCoverPath == coverBmpPath) {
+      hasCoverImage = true;
+      bookWidth = cachedBookWidth;
+    } else if (Storage.openFileForRead("HOME", coverBmpPath, coverFile)) {
+      Bitmap bitmap(coverFile);
       if (bitmap.parseHeaders() == BmpReaderError::Ok) {
         hasCoverImage = true;
+        coverFileOpened = true;
         const int imgWidth = bitmap.getWidth();
         const int imgHeight = bitmap.getHeight();
 
@@ -565,6 +571,9 @@ void BaseTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std:
         } else {
           bookWidth = rect.width / 2;  // Fallback
         }
+        cachedCoverPath = coverBmpPath;
+        cachedBaseHeight = baseHeight;
+        cachedBookWidth = bookWidth;
       }
     }
   }
@@ -595,36 +604,30 @@ void BaseTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std:
     // Draw cover image as background if available (inside the box)
     // Only load from SD on first render, then use stored buffer
 
-    if (hasContinueReading && !recentBooks[0].coverBmpPath.empty() && !coverRendered) {
-      const std::string coverBmpPath =
-          UITheme::getCoverThumbPath(recentBooks[0].coverBmpPath, BaseMetrics::values.homeCoverHeight);
+    if (hasContinueReading && !recentBooks[0].coverBmpPath.empty() && !coverRendered && coverFileOpened) {
+      coverFile.seekSet(0);
+      Bitmap bitmap(coverFile);
+      if (bitmap.parseHeaders() == BmpReaderError::Ok) {
+        LOG_DBG("THEME", "Rendering bmp");
 
-      // First time: load cover from SD and render
-      HalFile file;
-      if (Storage.openFileForRead("HOME", coverBmpPath, file)) {
-        Bitmap bitmap(file);
-        if (bitmap.parseHeaders() == BmpReaderError::Ok) {
-          LOG_DBG("THEME", "Rendering bmp");
+        // The card matches the cover aspect except when width-capped; fill
+        // the card 1:1 and crop the overflow rather than rescale the dither.
+        drawCoverThumbFill(renderer, bitmap, Rect{bookX, bookY, bookWidth, bookHeight - continueBandHeight});
 
-          // The card matches the cover aspect except when width-capped; fill
-          // the card 1:1 and crop the overflow rather than rescale the dither.
-          drawCoverThumbFill(renderer, bitmap, Rect{bookX, bookY, bookWidth, bookHeight - continueBandHeight});
+        // Draw border around the card
+        renderer.drawRect(bookX, bookY, bookWidth, bookHeight);
 
-          // Draw border around the card
-          renderer.drawRect(bookX, bookY, bookWidth, bookHeight);
+        // No bookmark ribbon when cover is shown - it would just cover the art
 
-          // No bookmark ribbon when cover is shown - it would just cover the art
+        // Store the buffer with cover image for fast navigation
+        coverBufferStored = storeCoverBuffer();
+        coverRendered = coverBufferStored;  // Only consider it rendered if we successfully stored the buffer
 
-          // Store the buffer with cover image for fast navigation
-          coverBufferStored = storeCoverBuffer();
-          coverRendered = coverBufferStored;  // Only consider it rendered if we successfully stored the buffer
-
-          // First render: if selected, draw selection indicators now
-          if (bookSelected) {
-            LOG_DBG("THEME", "Drawing selection");
-            renderer.drawRect(bookX + 1, bookY + 1, bookWidth - 2, bookHeight - 2);
-            renderer.drawRect(bookX + 2, bookY + 2, bookWidth - 4, bookHeight - 4);
-          }
+        // First render: if selected, draw selection indicators now
+        if (bookSelected) {
+          LOG_DBG("THEME", "Drawing selection");
+          renderer.drawRect(bookX + 1, bookY + 1, bookWidth - 2, bookHeight - 2);
+          renderer.drawRect(bookX + 2, bookY + 2, bookWidth - 4, bookHeight - 4);
         }
       }
     }

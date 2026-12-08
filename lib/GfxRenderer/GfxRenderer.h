@@ -308,6 +308,9 @@ class GfxRenderer {
   // Draw glyph ink with clipping and orientation resolved once per glyph.
   void drawGlyphBitmap(const uint8_t* bitmap, int width, int height, const glyphBitmap::Frame& frame, bool twoBit,
                        RenderMode mode, bool state) const;
+  // Draw an unscaled row-byte-padded 1bpp bitmap (rotation: 0=None, 1=CW90, 2=R180, 3=CCW90).
+  void drawMonoBitmap(const uint8_t* bitmap, int width, int height, int x, int y, bool invertBits, bool state = true,
+                      int rotation = 0) const;
   void drawLine(int x1, int y1, int x2, int y2, bool state = true) const;
   void drawLine(int x1, int y1, int x2, int y2, int lineWidth, bool state) const;
   void drawArc(int maxRadius, int cx, int cy, int xDir, int yDir, int lineWidth, bool state) const;

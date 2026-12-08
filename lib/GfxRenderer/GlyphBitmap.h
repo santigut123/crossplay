@@ -152,4 +152,51 @@ inline void draw(const uint8_t* bitmap, int width, int height, bool twoBit, Plan
   }
 }
 
+// Paint a row-byte-padded 1bpp MSB-first bitmap (icons / FreeInkUI BW1 & Mask1)
+// resolving orientation, clipping, and strip bounds once per bitmap.
+inline void drawRowPaddedMono(const uint8_t* bitmap, int width, int height, bool invertBits, bool state,
+                              const Target& target, Clip clip) {
+  clip.left = std::max(clip.left, 0);
+  clip.top = std::max(clip.top, 0);
+  clip.right = std::min(clip.right, width);
+  clip.bottom = std::min(clip.bottom, height);
+  clipToRect(target.frame, 0, target.originY, target.width, target.originY + target.rows, clip);
+  if (clip.left >= clip.right || clip.top >= clip.bottom) return;
+
+  const Frame& frame = target.frame;
+  const int strideBits = target.stride * 8;
+  const int stepX = frame.dxY * strideBits + frame.dxX;
+  const int stepY = frame.dyY * strideBits + frame.dyX;
+  const int rowBytes = (width + 7) / 8;
+  const uint8_t xorMask = invertBits ? 0xFF : 0x00;
+  int rowBit = (frame.y - target.originY) * strideBits + frame.x + clip.left * stepX + clip.top * stepY;
+
+  for (int y = clip.top; y < clip.bottom; ++y, rowBit += stepY) {
+    const uint8_t* rowPtr = bitmap + y * rowBytes;
+    int destination = rowBit;
+    int x = clip.left;
+    while (x < clip.right) {
+      const uint8_t byteVal = static_cast<uint8_t>(rowPtr[x >> 3] ^ xorMask);
+      const int bitInByte = x & 7;
+      const int chunk = std::min(8 - bitInByte, clip.right - x);
+      if (byteVal == 0) {
+        destination += chunk * stepX;
+        x += chunk;
+        continue;
+      }
+      uint8_t bits = static_cast<uint8_t>(byteVal << bitInByte);
+      for (int b = 0; b < chunk; ++b, destination += stepX, bits <<= 1) {
+        if (bits & 0x80u) {
+          const uint8_t mask = 0x80u >> (destination & 7);
+          if (state)
+            target.buffer[destination >> 3] &= static_cast<uint8_t>(~mask);
+          else
+            target.buffer[destination >> 3] |= mask;
+        }
+      }
+      x += chunk;
+    }
+  }
+}
+
 }  // namespace glyphBitmap

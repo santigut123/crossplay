@@ -1,5 +1,6 @@
 #include "LibraryIndexFile.h"
 
+#include <HalMemory.h>
 #include <HalStorage.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -10,21 +11,55 @@
 #include "LibraryText.h"
 
 namespace library {
+namespace {
+
+constexpr uint32_t MAX_PSRAM_INDEX_BYTES = 512 * 1024;
+
+HalMemory::PsramBuffer gIndexCacheBuf;
+uint32_t gIndexCacheSize = 0;
+uint32_t gIndexCacheCap = 0;
+std::string gIndexCachePath;
+bool gIndexCacheValid = false;
+
+}  // namespace
+
+void LibraryIndexFile::invalidateCache() {
+  gIndexCacheValid = false;
+  gIndexCacheSize = 0;
+  gIndexCachePath.clear();
+}
 
 LibraryIndexFile::~LibraryIndexFile() { close(); }
 
-bool LibraryIndexFile::open(const char* path) { return openImpl(path, false); }
+bool LibraryIndexFile::open(const char* path) { return openImpl(path, false, true); }
 
-bool LibraryIndexFile::openForReconciliation(const char* path) { return openImpl(path, true); }
+bool LibraryIndexFile::openUncached(const char* path) { return openImpl(path, false, false); }
 
-bool LibraryIndexFile::openImpl(const char* path, const bool acceptStaleFold) {
+bool LibraryIndexFile::openForReconciliation(const char* path) { return openImpl(path, true, false); }
+
+bool LibraryIndexFile::openImpl(const char* path, const bool acceptStaleFold, const bool useCache) {
   close();
   readFailed = false;
+
+  if (useCache && !acceptStaleFold && gIndexCacheValid && gIndexCacheBuf && path != nullptr &&
+      gIndexCachePath == path && gIndexCacheSize >= sizeof(head)) {
+    memcpy(&head, gIndexCacheBuf.get(), sizeof(head));
+    lastValidity = validateHeader(head, gIndexCacheSize);
+    if (lastValidity == ClixValidity::Ok) {
+      cachedBytes = gIndexCacheBuf.get();
+      cachedSize = gIndexCacheSize;
+      opened = true;
+      return true;
+    }
+    invalidateCache();
+  }
+
   if (!Storage.openFileForRead("LIBIDX", path, file)) {
     readFailed = true;
     return false;
   }
 
+  const uint64_t fileSize64 = file.fileSize64();
   if (file.read(&head, sizeof(head)) != static_cast<int>(sizeof(head))) {
     readFailed = true;
     lastValidity = ClixValidity::SizeMismatch;
@@ -32,24 +67,57 @@ bool LibraryIndexFile::openImpl(const char* path, const bool acceptStaleFold) {
     return false;
   }
 
-  lastValidity =
-      acceptStaleFold ? validateHeaderStructure(head, file.fileSize64()) : validateHeader(head, file.fileSize64());
+  lastValidity = acceptStaleFold ? validateHeaderStructure(head, fileSize64) : validateHeader(head, fileSize64);
   if (lastValidity != ClixValidity::Ok) {
     LOG_INF("LIBIDX", "index rejected: %s", clixValidityName(lastValidity));
     file.close();
     return false;
   }
+
+  // On PSRAM boards, load the entire validated index once so opening Library,
+  // resolving recent pins, and rendering rows require zero SD seeks.
+  if (useCache && !acceptStaleFold && HalMemory::getPsramHeap().totalBytes > 0 && fileSize64 > 0 &&
+      fileSize64 <= MAX_PSRAM_INDEX_BYTES) {
+    const uint32_t sz = static_cast<uint32_t>(fileSize64);
+    if (sz > gIndexCacheCap) {
+      auto buf = HalMemory::allocatePsram(sz);
+      if (buf) {
+        gIndexCacheBuf = std::move(buf);
+        gIndexCacheCap = sz;
+      }
+    }
+    if (gIndexCacheBuf && sz <= gIndexCacheCap && file.seekSet(0) &&
+        file.read(gIndexCacheBuf.get(), sz) == static_cast<int>(sz)) {
+      gIndexCacheSize = sz;
+      gIndexCachePath = path ? path : "";
+      gIndexCacheValid = true;
+      cachedBytes = gIndexCacheBuf.get();
+      cachedSize = sz;
+      file.close();
+    }
+  }
+
   opened = true;
   return true;
 }
 
 void LibraryIndexFile::close() {
   if (file.isOpen()) file.close();
+  cachedBytes = nullptr;
+  cachedSize = 0;
   opened = false;
 }
 
 bool LibraryIndexFile::readAt(const uint32_t offset, void* dst, const size_t len) {
   if (!opened) return false;
+  if (cachedBytes != nullptr) {
+    if (offset > cachedSize || len > cachedSize - offset) {
+      readFailed = true;
+      return false;
+    }
+    if (len > 0) memcpy(dst, cachedBytes + offset, len);
+    return true;
+  }
   // Every offset handed to this function comes from the header, and the header
   // was validated against the real file size, so a short read means the card
   // changed under us rather than a bad computation.

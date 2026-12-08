@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "StringUtils.h"
+#include "util/MenuFastCache.h"
 
 namespace DictionaryRegistry {
 namespace {
@@ -60,6 +61,7 @@ bool findStem(const char* folderPath, std::string& stemOut) {
 }  // namespace
 
 void discover(std::vector<DictionaryEntry>& out) {
+  if (menu_cache::lookupDictionaries(out)) return;
   out.clear();
   out.reserve(8);
 
@@ -92,6 +94,7 @@ void discover(std::vector<DictionaryEntry>& out) {
   std::sort(out.begin(), out.end(), [](const DictionaryEntry& a, const DictionaryEntry& b) {
     return StringUtils::asciiCaseCmp(a.name.c_str(), b.name.c_str()) < 0;
   });
+  menu_cache::storeDictionaries(out);
 }
 
 bool resolveBasePath(const char* folderName, std::string& basePathOut) {

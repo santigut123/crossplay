@@ -28,6 +28,7 @@
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "util/MenuFastCache.h"
 
 // --- fork-local seam ---------------------------------------------------
 // How many rows indexToMenuItem() walks. Never the recent books, in any theme,
@@ -54,6 +55,7 @@ int HomeActivity::getMenuItemCount() const {
 void HomeActivity::loadRecentBooks(int maxBooks) {
   recentBooks.clear();
   const auto& books = RECENT_BOOKS.getBooks();
+  const bool verified = menu_cache::isRecentVerified(RECENT_BOOKS.version());
   recentBooks.reserve(coverGridUi ? maxBooks : std::min(static_cast<int>(books.size()), maxBooks));
 
   for (const RecentBook& book : books) {
@@ -63,7 +65,7 @@ void HomeActivity::loadRecentBooks(int maxBooks) {
     }
 
     // Skip if file no longer exists
-    if (RecentBooksStore::isMissing(book)) {
+    if (!verified && RecentBooksStore::isMissing(book)) {
       continue;
     }
 
@@ -308,6 +310,22 @@ void HomeActivity::onExit() {
   freeCoverBuffer();
 }
 
+void HomeActivity::fillHomeCoverKey(menu_cache::HomeCoverKey& key, const bool inverted) const {
+  key.x = coverRectX;
+  key.y = coverRectY;
+  key.w = coverRectW;
+  key.h = coverRectH;
+  key.orientation = static_cast<uint8_t>(renderer.getOrientation());
+  key.themeId = SETTINGS.uiTheme;
+  key.inverted = inverted;
+  key.sdVer = menu_cache::sdVersion();
+  key.coverPathsKey.clear();
+  for (const auto& book : recentBooks) {
+    key.coverPathsKey.append(book.coverBmpPath);
+    key.coverPathsKey.push_back('\n');
+  }
+}
+
 bool HomeActivity::storeCoverBuffer() {
   // render() must have already set the cover rect; without it we'd be back to
   // cloning the whole framebuffer.
@@ -328,12 +346,26 @@ bool HomeActivity::storeCoverBuffer() {
     coverBufferSize = 0;
     return false;
   }
+  menu_cache::HomeCoverKey cacheKey;
+  fillHomeCoverKey(cacheKey, coverBufferInverted);
+  menu_cache::storeHomeCover(cacheKey, coverBuffer, coverBufferSize);
   return true;
 }
 
 bool HomeActivity::restoreCoverBuffer() {
-  if (!coverBuffer || coverRectW <= 0 || coverRectH <= 0) return false;
-  return renderer.copyBufferToRegion(coverRectX, coverRectY, coverRectW, coverRectH, coverBuffer, coverBufferSize);
+  if (coverRectW <= 0 || coverRectH <= 0) return false;
+  if (coverBuffer) {
+    return renderer.copyBufferToRegion(coverRectX, coverRectY, coverRectW, coverRectH, coverBuffer, coverBufferSize);
+  }
+  if (!recentBooks.empty()) {
+    menu_cache::HomeCoverKey cacheKey;
+    fillHomeCoverKey(cacheKey, display.isInverted());
+    size_t cachedSize = 0;
+    if (const uint8_t* cached = menu_cache::lookupHomeCover(cacheKey, cachedSize)) {
+      return renderer.copyBufferToRegion(coverRectX, coverRectY, coverRectW, coverRectH, cached, cachedSize);
+    }
+  }
+  return false;
 }
 
 void HomeActivity::freeCoverBuffer() {
@@ -477,12 +509,7 @@ void HomeActivity::loop() {
   const auto coverTouch = mappedInput.colTouch(touchedBook, content.x + metrics.contentSidePadding, coverColumnWidth,
                                                recentCount, metrics.homeTopPadding, coverBottomDrawn, coverColumnWidth);
   if (coverTouch != MappedInputManager::RowTouch::None) {
-    if (coverTouch == MappedInputManager::RowTouch::Down) {
-      if (selectorIndex != touchedBook) {
-        selectorIndex = touchedBook;
-        requestUpdate();
-      }
-    } else {
+    if (coverTouch == MappedInputManager::RowTouch::Tap) {
       selectorIndex = touchedBook;
       haptic_feedback::touchAction();
       activateSelection();
@@ -504,15 +531,12 @@ void HomeActivity::loop() {
   const auto menuTouch = mappedInput.rowTouch(menuRow, menuTop, menuRowHeight + rowSpacing, renderedMenuCount, 0,
                                               INT32_MAX, menuRowHeight);
   if (menuTouch != MappedInputManager::RowTouch::None) {
-    const int touchedIndex =
-        homeshelf::selectorForMenuRow(menuRow, static_cast<int>(recentBooks.size()), metrics.homeContinueReadingInMenu);
     if (menuTouch == MappedInputManager::RowTouch::Down) {
-      if (selectorIndex != touchedIndex) {
-        selectorIndex = touchedIndex;
-        requestUpdate();
-      }
-    } else {
-      selectorIndex = touchedIndex;
+      RenderLock lock(RenderLock::Mode::Try);
+      if (lock.ownsLock()) display.prepareFastRefresh();
+    } else if (menuTouch == MappedInputManager::RowTouch::Tap) {
+      selectorIndex = homeshelf::selectorForMenuRow(menuRow, static_cast<int>(recentBooks.size()),
+                                                    metrics.homeContinueReadingInMenu);
       haptic_feedback::touchAction();
       activateSelection();
     }
@@ -576,6 +600,10 @@ void HomeActivity::render(RenderLock&&) {
     coverRendered = false;
   }
   bool bufferRestored = coverRendered && coverBufferStored && restoreCoverBuffer();
+  if (coverRendered && coverBufferStored && !bufferRestored) {
+    coverRendered = false;
+    coverBufferStored = false;
+  }
 
   // Band spans topPadding..homeTopPadding: the cover tile starts at the fixed
   // homeTopPadding, so the height must shrink by topPadding or the band (and a
@@ -650,8 +678,7 @@ void HomeActivity::render(RenderLock&&) {
   menuRowHeightRendered = menuRowHeight;
   menuLeadInRendered = menuLeadIn;
 
-  // Recorded so storeCoverBuffer (called from the theme) knows which
-  // sub-region of the framebuffer to snapshot, rather than all 48 KB.
+  // Recorded so storeCoverBuffer and the PSRAM cover cache share the exact tile rect.
   coverRectX = content.x;
   coverRectY = metrics.homeTopPadding;
   coverRectW = content.width;
@@ -659,6 +686,21 @@ void HomeActivity::render(RenderLock&&) {
   // The menu rect's top; the touch grid in loop() adds menuLeadInRendered to
   // reach the first row, exactly as drawButtonMenu below does.
   menuTopRendered = menuRectTop;
+
+  if (!bufferRestored && !coverRendered && coverTileHeight > 0 && !recentBooks.empty()) {
+    menu_cache::HomeCoverKey cacheKey;
+    fillHomeCoverKey(cacheKey, display.isInverted());
+    size_t cachedSize = 0;
+    if (const uint8_t* cached = menu_cache::lookupHomeCover(cacheKey, cachedSize)) {
+      if (renderer.copyBufferToRegion(coverRectX, coverRectY, coverRectW, coverRectH, cached, cachedSize)) {
+        bufferRestored = true;
+        coverRendered = true;
+        coverBufferStored = true;
+        coverBufferInverted = display.isInverted();
+        recentsLoaded = true;
+      }
+    }
+  }
 
   if (coverTileHeight > 0) {
     GUI.drawRecentBookCover(renderer, Rect{content.x, metrics.homeTopPadding, content.width, coverTileHeight},

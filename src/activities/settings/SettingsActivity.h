@@ -199,6 +199,8 @@ class SettingsActivity final : public UiListActivity {
   bool quickResumeTimeoutAutoEnabled = false;
 
   OptionPopup optionPopup;
+  bool statusPopupVisible = false;
+  unsigned long statusPopupDismissAt = 0;
 
   // Row structure (label/actionValue), rebuilt only when the setting list
   // changes; rowValues_ holds the live value text, refreshed every
@@ -225,5 +227,6 @@ class SettingsActivity final : public UiListActivity {
   SettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, SettingsSection section,
                    ControlsGroup controlsGroup = ControlsGroup::Root);
   void onEnter() override;
+  void onExit() override;
   void render(RenderLock&& lock) override;
 };
