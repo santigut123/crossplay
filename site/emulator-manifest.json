@@ -1,13 +1,13 @@
 {
   "_comment": "Written by tools_local/site/publish_emulator.py; read by site/fetch-emulator.mjs during Vercel's build. The bytes live on the GitHub release below rather than in git. Do not hand-edit.",
-  "base": "https://github.com/ma-r-s/crossplay/releases/download/emulator/",
-  "built_from": "3012895e8c517f03606b907ea8a9fedce6d3258d",
+  "base": "https://github.com/santigut123/crossplay/releases/download/emulator/",
+  "built_from": "bc11ff1da613c78d8ae6a190839ecacea7b4c0eb",
   "files": [
     {
       "name": "BUILT_FROM",
-      "asset": "ffbd950edfa3ca4a-BUILT_FROM",
-      "sha256": "ffbd950edfa3ca4a2af5b6a98eb9a4e05e61ff0403b2eb35d16bd9af5cff52b0",
-      "sha256_raw": "facd1ae0fcba176abd8336b9d72db9d0e37542d9b3f29044bd6e94cfd30c9b5b",
+      "asset": "4f449fb011ef19f2-BUILT_FROM",
+      "sha256": "4f449fb011ef19f25b94880c41213cdb1eeac869c2ec85d7d68e9c93cc73d570",
+      "sha256_raw": "f5b4b9a081b106f23423f2fe05e3c38a6a56b22c01f48471b8c3fd7102e19167",
       "bytes": 38,
       "bytes_raw": 41
     },
@@ -21,19 +21,19 @@
     },
     {
       "name": "crossplay.js",
-      "asset": "0e19f41f777725e6-crossplay.js",
-      "sha256": "0e19f41f777725e66af899ba85a5fb33312c4d4e7d6933759499743717cf892d",
-      "sha256_raw": "fe4249fe701a11308927fa75434d1dc5f87ebe67069234dca3edaf6ad131d08a",
-      "bytes": 29619,
+      "asset": "c5413eef5d0e1997-crossplay.js",
+      "sha256": "c5413eef5d0e1997175f8a3cfe78fa8c50fdf81845e7f495bb711a587b8eb790",
+      "sha256_raw": "5106ffe8fcc2c608f572bddb39de996ac32d9e9d806c2aa611eb0c83fdb35457",
+      "bytes": 29618,
       "bytes_raw": 118029
     },
     {
       "name": "crossplay.wasm",
-      "asset": "91f9cd76bb7d5342-crossplay.wasm",
-      "sha256": "91f9cd76bb7d5342679d2e43e88047347a410d82ad150d4e72c13200a2877988",
-      "sha256_raw": "ff074b826bf2a3c5f8058ac208fe776ae9b4b67e6517845c6a73e6c4f5cf6322",
-      "bytes": 2824043,
-      "bytes_raw": 6384455
+      "asset": "6129aaeb74f10d40-crossplay.wasm",
+      "sha256": "6129aaeb74f10d40a7863af9fb5efa98a6c8bba35550154a9f80a7bc1ea0adf6",
+      "sha256_raw": "8c88d14fb3405fc38897a65eb3c66720489ba51b21e9860a6321c0080d57f5b5",
+      "bytes": 2827623,
+      "bytes_raw": 6392508
     }
   ]
 }
