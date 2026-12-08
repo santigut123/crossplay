@@ -484,8 +484,8 @@ void buildCard(toybox::Screen& screen, const CardModel& model) {
     }
     action.label = rollLabel;
     action.action = ActionRoll;
+    action.borderEdges = fui::EdgesNone;
   }
-  action.borderEdges = fui::EdgesNone;
   const fui::Rect capsule = screen.takeBottom(toybox::kPillHeight, toybox::kGutter);
   screen.button(
       action, model.opponentName != nullptr ? linkui::withOpponentFace(screen, capsule, model.opponentName) : capsule);

@@ -116,15 +116,21 @@ fui::Rect buildPlaceChrome(toybox::Screen& screen, const PlaceModel& model) {
   fui::ButtonProps shuffle;
   shuffle.label = "SHUFFLE";
   shuffle.action = model.canEdit ? static_cast<fui::ActionId>(ActionShuffle) : fui::NO_ACTION;
-  shuffle.borderEdges = fui::EdgesNone;
-  if (!model.canEdit) shuffle.styles = toybox::disabledButtonStyles();
+  if (model.canEdit) {
+    shuffle.borderEdges = fui::EdgesNone;
+  } else {
+    shuffle.styles = toybox::disabledButtonStyles();
+  }
   screen.button(shuffle, fui::makeRect(footer.x, footer.y, half, footer.height));
 
   fui::ButtonProps ready;
   ready.label = "READY";
   ready.action = model.canEdit ? static_cast<fui::ActionId>(ActionReady) : fui::NO_ACTION;
-  ready.borderEdges = fui::EdgesNone;
-  if (!model.canEdit) ready.styles = toybox::disabledButtonStyles();
+  if (model.canEdit) {
+    ready.borderEdges = fui::EdgesNone;
+  } else {
+    ready.styles = toybox::disabledButtonStyles();
+  }
   screen.button(ready, fui::makeRect(static_cast<int16_t>(footer.right() - half), footer.y, half, footer.height));
 
   // The instruction sits under the rule rather than over the buttons: it is

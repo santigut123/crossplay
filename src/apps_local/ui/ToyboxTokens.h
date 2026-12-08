@@ -206,12 +206,17 @@ inline fui::TextStyle buttonText(const fui::ThemeTokens& tokens) {
 // it reads as a join rather than as a new section.
 constexpr int spaceBetween = kGutter / 2;
 
-// An action that is present but cannot be used right now. Dithered rather than
-// hidden: a control that vanishes moves everything next to it, and on e-ink
-// that costs a repaint of the whole bar.
+// An action that is present but cannot be used right now. Outlined on solid
+// paper rather than filled with a 1px checkerboard dither, which leaves
+// inverted imprints of prior black ink on DU partial refreshes, and rather than
+// hidden, which would shift neighbouring controls.
 inline fui::StyleSet disabledButtonStyles() {
-  fui::StyleSet styles = invertedStyles();
-  styles.normal.background = fui::Paint::dither(fui::Color::DarkGray);
+  fui::StyleSet styles;
+  styles.explicitlySet = true;
+  styles.normal.background = fui::Paint::solid(fui::Color::White);
+  styles.normal.foreground = fui::Paint::solid(fui::Color::Black);
+  styles.normal.border = fui::Paint::dither(fui::Color::DarkGray);
+  styles.normal.borderWidth = kHairline;
   styles.selected = styles.normal;
   styles.focused = styles.normal;
   styles.active = styles.normal;

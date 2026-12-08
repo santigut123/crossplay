@@ -750,8 +750,11 @@ void buildImport(toybox::Screen& screen, const ImportModel& model) {
   fui::ButtonProps close;
   close.label = model.done ? "PLAY" : (model.failed ? "BACK" : "WORKING");
   close.enabled = model.done || model.failed;
-  if (!close.enabled) close.styles = toybox::disabledButtonStyles();
-  close.borderEdges = fui::EdgesNone;
+  if (close.enabled) {
+    close.borderEdges = fui::EdgesNone;
+  } else {
+    close.styles = toybox::disabledButtonStyles();
+  }
   screen.button(close, screen.takeBottom(toybox::kPillHeight));
 
   // The number's panel. Outline while the count is still moving, solid black

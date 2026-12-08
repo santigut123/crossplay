@@ -479,8 +479,11 @@ fui::Rect buildBoard(toybox::Screen& screen, const BoardModel& model) {
     // that mix under -Werror while clang says nothing. It built here and
     // broke every CI run on xteink. Battleship and Chess spell it this way.
     primary.action = model.primaryEnabled ? static_cast<fui::ActionId>(ActionPrimary) : fui::NO_ACTION;
-    if (!model.primaryEnabled) primary.styles = toybox::disabledButtonStyles();
-    primary.borderEdges = fui::EdgesNone;
+    if (model.primaryEnabled) {
+      primary.borderEdges = fui::EdgesNone;
+    } else {
+      primary.styles = toybox::disabledButtonStyles();
+    }
     screen.button(primary, fui::makeRect(pillRow.x, pillRow.y, static_cast<int16_t>(pillRow.width - callW - kCardGap),
                                          pillRow.height));
     // "%d - CALL IT"
@@ -490,13 +493,13 @@ fui::Rect buildBoard(toybox::Screen& screen, const BoardModel& model) {
     if (model.canCall) {
       std::snprintf(call, sizeof(call), "%d - CALL IT", model.callPoints);
       callPill.action = ActionCall;
+      callPill.borderEdges = fui::EdgesNone;
     } else {
       std::snprintf(call, sizeof(call), "%d PTS", model.callPoints);
       callPill.action = fui::NO_ACTION;
       callPill.styles = toybox::disabledButtonStyles();
     }
     callPill.label = call;
-    callPill.borderEdges = fui::EdgesNone;
     screen.button(callPill, fui::makeRect(static_cast<int16_t>(pillRow.x + pillRow.width - callW), pillRow.y, callW,
                                           pillRow.height));
   }
@@ -597,8 +600,8 @@ fui::Rect buildRoundOver(toybox::Screen& screen, const RoundModel& model) {
   } else {
     go.label = model.matchOver ? "PLAY AGAIN" : "NEXT ROUND";
     go.action = model.matchOver ? ActionPlayAgain : ActionContinue;
+    go.borderEdges = fui::EdgesNone;
   }
-  go.borderEdges = fui::EdgesNone;
   screen.button(go, linkui::withOpponentFace(screen, screen.takeBottom(toybox::kPillHeight), model.theirName));
 
   return screen.body();

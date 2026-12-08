@@ -576,7 +576,7 @@ void buildVote(toybox::Screen& screen, const VoteModel& model) {
   fui::ButtonProps go;
   go.label = confirm;
   go.action = ready ? static_cast<fui::ActionId>(ActionConfirmVote) : fui::NO_ACTION;
-  go.text = styled(toybox::kUiFont, fui::TextAlign::Center, fui::Color::White);
+  go.text = styled(toybox::kUiFont, fui::TextAlign::Center, ready ? fui::Color::White : fui::Color::Black);
   go.styles = ready ? toybox::invertedStyles() : toybox::disabledButtonStyles();
   go.radius = 10;
   screen.button(go, fui::LayoutAnchor::Bottom);

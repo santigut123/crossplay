@@ -341,8 +341,11 @@ fui::Rect buildBoardChrome(toybox::Screen& screen, const BoardModel& model) {
   // not, so this only appears once a GCC suite compiles the file.
   status.action = model.roundOver ? static_cast<fui::ActionId>(ActionScores)
                                   : (model.canCommit ? static_cast<fui::ActionId>(ActionCommit) : fui::NO_ACTION);
-  status.borderEdges = fui::EdgesNone;
-  if (!model.roundOver && !model.canCommit) status.styles = toybox::disabledButtonStyles();
+  if (!model.roundOver && !model.canCommit) {
+    status.styles = toybox::disabledButtonStyles();
+  } else {
+    status.borderEdges = fui::EdgesNone;
+  }
   screen.button(status, linkui::withOpponentFace(screen, screen.takeBottom(toybox::kPillHeight), model.theirName));
 
   return screen.body();
@@ -369,8 +372,8 @@ fui::Rect buildRoundOver(toybox::Screen& screen, const RoundModel& model) {
   } else {
     go.label = model.matchOver ? "PLAY AGAIN" : "NEXT ROUND";
     go.action = model.matchOver ? ActionPlayAgain : ActionContinue;
+    go.borderEdges = fui::EdgesNone;
   }
-  go.borderEdges = fui::EdgesNone;
   screen.button(go, linkui::withOpponentFace(screen, screen.takeBottom(toybox::kPillHeight), model.theirName));
 
   return screen.body();
