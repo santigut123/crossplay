@@ -103,8 +103,6 @@ void HalDisplay::deepSleep() { einkDisplay.deepSleep(); }
 
 void HalDisplay::controllerIdle() { einkDisplay.controllerIdle(); }
 
-void HalDisplay::prepareFastRefresh() { einkDisplay.prepareFastRefresh(); }
-
 bool HalDisplay::hasPendingMaintenance() const { return einkDisplay.hasPendingMaintenance(); }
 
 void HalDisplay::runMaintenance() { einkDisplay.runMaintenance(); }

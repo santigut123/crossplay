@@ -531,10 +531,7 @@ void HomeActivity::loop() {
   const auto menuTouch = mappedInput.rowTouch(menuRow, menuTop, menuRowHeight + rowSpacing, renderedMenuCount, 0,
                                               INT32_MAX, menuRowHeight);
   if (menuTouch != MappedInputManager::RowTouch::None) {
-    if (menuTouch == MappedInputManager::RowTouch::Down) {
-      RenderLock lock(RenderLock::Mode::Try);
-      if (lock.ownsLock()) display.prepareFastRefresh();
-    } else if (menuTouch == MappedInputManager::RowTouch::Tap) {
+    if (menuTouch == MappedInputManager::RowTouch::Tap) {
       selectorIndex = homeshelf::selectorForMenuRow(menuRow, static_cast<int>(recentBooks.size()),
                                                     metrics.homeContinueReadingInMenu);
       haptic_feedback::touchAction();
