@@ -367,11 +367,20 @@ def main(env):
         "\n"
         "struct TouchConfig {\n"
         "  TouchController controller = TouchController::None;\n"
+        "  int8_t irq = -1;\n"
         "};\n"
         "\n"
         "struct ViewableInsets {",
         "BoardConfig::TouchController + TouchConfig",
         marker="enum class TouchController",
+    )
+
+    patch(
+        src / "BoardConfig.h",
+        "  TouchController controller = TouchController::None;\n};",
+        "  TouchController controller = TouchController::None;\n  int8_t irq = -1;\n};",
+        "BoardConfig::TouchConfig::irq (unassigned on a host)",
+        marker="int8_t irq",
     )
 
     patch(
@@ -778,6 +787,15 @@ def main(env):
         "  const char* controllerName() const;\n  void controllerIdle() {}",
         "HalDisplay::controllerIdle (no controller on a host)",
         marker="controllerIdle",
+    )
+    patch(
+        src / "HalDisplay.h",
+        "  const char* controllerName() const;",
+        "  const char* controllerName() const;\n"
+        "  bool hasPendingMaintenance() const { return false; }\n"
+        "  void runMaintenance() {}",
+        "HalDisplay::hasPendingMaintenance + runMaintenance (no deferred RED on a host)",
+        marker="hasPendingMaintenance",
     )
     # The EEGO A4 wake-hold check (#4407) reads the power key directly, past the
     # debounce. lib/hal answers isPressed(BTN_POWER) when emulated; so does this.
