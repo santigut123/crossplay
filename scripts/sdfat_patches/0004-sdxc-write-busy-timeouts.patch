@@ -1,0 +1,37 @@
+Subject: [PATCH 4/4] SdCardInfo: allow SDXC write-busy stalls before commands
+
+SdSpiCard::writeStop() sends STOP_TRAN_TOKEN and immediately deselects the
+card without waiting for flash programming to finish; writeSector() does the
+same when CHECK_FLASH_PROGRAMMING is off. The busy pulse therefore lands on
+the next cardCommand(), which waits with SD_CMD_TIMEOUT (300 ms).
+
+Modern SDXC cards periodically fold an allocation unit after STOP_TRAN_TOKEN
+and hold MISO low for ~480-600 ms. At 300 ms, cardCommand(CMD25) times out
+mid-transfer (SD_CARD_ERROR_CMD25 with stale DATA_RES_ACCEPTED in m_status),
+aborting multi-megabyte downloads and leaving partially unlinked exFAT chains
+when cleanup runs right after.
+
+Raise SD_CMD_TIMEOUT and SD_WRITE_TIMEOUT to 1500 ms. waitReady() returns
+immediately when the card is ready, so normal I/O pays no latency cost.
+
+---
+--- a/src/SdCard/SdCardInfo.h
++++ b/src/SdCard/SdCardInfo.h
+@@ -124,15 +124,15 @@ const uint8_t SD_CARD_TYPE_SDHC = 3;
+ //------------------------------------------------------------------------------
+ // SD operation timeouts
+ /** command timeout ms */
+-const uint16_t SD_CMD_TIMEOUT = 300;
++const uint16_t SD_CMD_TIMEOUT = 1500;
+ /** erase timeout ms */
+ const uint16_t SD_ERASE_TIMEOUT = 10000;
+ /** init timeout ms */
+ const uint16_t SD_INIT_TIMEOUT = 2000;
+ /** read timeout ms */
+ const uint16_t SD_READ_TIMEOUT = 300;
+ /** write time out ms */
+-const uint16_t SD_WRITE_TIMEOUT = 600;
++const uint16_t SD_WRITE_TIMEOUT = 1500;
+ //------------------------------------------------------------------------------
+ // SD card commands
+ /** GO_IDLE_STATE - init card in spi mode if CS low */

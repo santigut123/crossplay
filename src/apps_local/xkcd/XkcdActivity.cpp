@@ -802,18 +802,31 @@ void XkcdActivity::runPackDownload() {
     snprintf(url, sizeof(url), "%s%s", kPackBase, part.file);
     snprintf(dest, sizeof(dest), "%s/%s.part", kDir, part.file);
 
+    {
+      RenderLock lock(*this);
+      snprintf(noticeBody_, sizeof(noticeBody_), "Fetching %s. Back stops it.", part.label);
+    }
+    requestUpdateAndWait();
+
     size_t lastPainted = 0;
     const auto progress = [this, &part, &lastPainted, &homeAfterCancel](const size_t got, const size_t total) {
-      // Repaint every ~8MB: each paint is an e-ink refresh, and 140MB at
-      // finer steps would spend more time refreshing than downloading.
-      if (got - lastPainted >= 8u * 1024u * 1024u || (total > 0 && got == total)) {
+      if (got < lastPainted) lastPainted = 0;
+      // Repaint every 2MB (and once on completion): steady feedback on WiFi
+      // without spending download time on e-ink refreshes.
+      if (got - lastPainted >= 2u * 1024u * 1024u || (total > 0 && got == total && got != lastPainted)) {
         lastPainted = got;
-        if (total > 0) {
-          snprintf(noticeBody_, sizeof(noticeBody_), "Fetching %s: %u of %u MB. Back stops it.", part.label,
-                   static_cast<unsigned>(got >> 20), static_cast<unsigned>(total >> 20));
-        } else {
-          snprintf(noticeBody_, sizeof(noticeBody_), "Fetching %s: %u MB so far. Back stops it.", part.label,
-                   static_cast<unsigned>(got >> 20));
+        {
+          RenderLock lock(*this);
+          if (total > 0 && total < (1u << 20)) {
+            snprintf(noticeBody_, sizeof(noticeBody_), "Fetching %s: %u of %u KB. Back stops it.", part.label,
+                     static_cast<unsigned>(got >> 10), static_cast<unsigned>(total >> 10));
+          } else if (total > 0) {
+            snprintf(noticeBody_, sizeof(noticeBody_), "Fetching %s: %u of %u MB. Back stops it.", part.label,
+                     static_cast<unsigned>(got >> 20), static_cast<unsigned>(total >> 20));
+          } else {
+            snprintf(noticeBody_, sizeof(noticeBody_), "Fetching %s: %u MB so far. Back stops it.", part.label,
+                     static_cast<unsigned>(got >> 20));
+          }
         }
         requestUpdateAndWait();
       }

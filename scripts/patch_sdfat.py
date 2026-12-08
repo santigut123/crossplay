@@ -35,6 +35,9 @@ PATCHES = (
     ("0003-sync-fat-before-data-cache.patch", "src/FatLib/FatPartition.h",
      "fb91c81beac2779a0d4b08e886a5fefdf8062b8ad422ccec4e178ae4e88b72e5",
      "10d66a5d2424ed9c6919a9dc65305ebd5854170bdeea29f4b7c70f57bee929af"),
+    ("0004-sdxc-write-busy-timeouts.patch", "src/SdCard/SdCardInfo.h",
+     "aa3370c494c2225edef2f7029741a9955a6ea3c49d5e0059a9c27572fcdb6b0e",
+     "4314a5fa81d8674904fd07934aa46ce5334c300672bc6aa556a6548518f89aef"),
 )
 
 
